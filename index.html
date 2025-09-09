@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>App Valuation Calculator | 2025 Edition</title>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+    
+    <!-- Supabase JS Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <style>
+        /* --- 2025 Design System --- */
+        :root {
+            --primary-glow: #00aaff;
+            --secondary-glow: #aa00ff;
+            --text-primary: #ffffff;
+            --text-secondary: #adb5bd;
+            --surface-bg: rgba(22, 28, 41, 0.5); /* Glass effect */
+            --border-color: rgba(255, 255, 255, 0.1);
+            --shadow-color: rgba(0, 0, 0, 0.2);
+            --font-family: 'Inter', sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-family);
+            color: var(--text-primary);
+            background-color: #0d1117;
+            line-height: 1.6;
+            min-height: 100vh;
+            overflow-x: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 2rem 1rem;
+        }
+
+        /* Animated Gradient Background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background: radial-gradient(circle at 15% 25%, var(--primary-glow), transparent 40%),
+                        radial-gradient(circle at 85% 75%, var(--secondary-glow), transparent 40%);
+            animation: gradient-flow 15s ease-in-out infinite;
+        }
+        
+        @keyframes gradient-flow {
+            0% { transform: translate(0, 0) scale(1); opacity: 0.6; }
+            50% { transform: translate(10px, -20px) scale(1.2); opacity: 0.8; }
+            100% { transform: translate(0, 0) scale(1); opacity: 0.6; }
+        }
+
+        .container {
+            max-width: 600px;
+            width: 100%;
+        }
+
+        /* Hero Section */
+        .hero {
+            text-align: center;
+            margin-bottom: 2.5rem;
+        }
+
+        .hero h1 {
+            font-size: 2.75rem;
+            font-weight: 700;
+            letter-spacing: -1px;
+            margin-bottom: 0.5rem;
+        }
+
+        .hero p {
+            max-width: 500px;
+            margin: 0 auto;
+            color: var(--text-secondary);
+        }
+
+        /* Main Card (Form & Results) */
+        .main-card {
+            background: var(--surface-bg);
+            border-radius: 24px;
+            padding: 2.5rem;
+            box-shadow: 0 15px 35px var(--shadow-color);
+            border: 1px solid var(--border-color);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            transition: all 0.5s ease;
+            position: relative;
+            min-height: 500px; /* To prevent layout shift */
+        }
+        
+        #valuation-form {
+            transition: opacity 0.5s ease, transform 0.5s ease, visibility 0.5s;
+        }
+        
+        #results-section {
+            display: none; /* Initially hidden */
+            text-align: center;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.5s ease, transform 0.5s ease;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: calc(100% - 5rem);
+        }
+        
+        .main-card.results-visible #valuation-form {
+            opacity: 0;
+            transform: translateY(-20px);
+            visibility: hidden;
+            pointer-events: none;
+        }
+        
+        .main-card.results-visible #results-section {
+            display: block;
+            opacity: 1;
+        }
+
+        /* Form Fields */
+        .input-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .input-group label {
+            display: block;
+            font-weight: 500;
+            font-size: 0.9rem;
+            margin-bottom: 0.5rem;
+            color: var(--text-secondary);
+        }
+
+        .input-wrapper {
+            position: relative;
+        }
+
+        .input-wrapper i {
+            position: absolute;
+            left: 18px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-secondary);
+            pointer-events: none;
+        }
+
+        .main-card input {
+            width: 100%;
+            padding: 14px 18px 14px 50px; /* Left padding for icon */
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            font-size: 1rem;
+            background: transparent;
+            color: var(--text-primary);
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .main-card input::placeholder {
+            color: rgba(173, 181, 189, 0.5);
+        }
+
+        .main-card input:focus {
+            outline: none;
+            border-color: var(--primary-glow);
+            box-shadow: 0 0 15px rgba(0, 170, 255, 0.3);
+        }
+        
+        /* Input Grids */
+        .form-grid {
+            display: grid;
+            gap: 1.5rem;
+        }
+
+        /* Primary Button */
+        .primary-button {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(90deg, var(--primary-glow), var(--secondary-glow));
+            color: #fff;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 1rem;
+        }
+
+        .primary-button:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(0, 170, 255, 0.4), 0 8px 25px rgba(170, 0, 255, 0.4);
+        }
+
+        .primary-button:disabled {
+            cursor: wait;
+            opacity: 0.7;
+        }
+
+        /* Results & Thank You Section */
+        #results-section .icon-success {
+            font-size: 3rem;
+            color: #28a745;
+            margin-bottom: 1rem;
+        }
+
+        #results-section h2 {
+            font-size: 1.75rem;
+            margin-bottom: 1rem;
+        }
+        
+        #results-section p {
+            color: var(--text-secondary);
+            margin-bottom: 1.5rem;
+        }
+
+        .cta-link {
+            display: inline-block;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 12px 20px;
+            border-radius: 10px;
+            color: var(--text-primary);
+            text-decoration: none;
+            font-weight: 500;
+            transition: background 0.2s;
+        }
+        
+        .cta-link:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        /* Responsive Design */
+        @media (min-width: 768px) {
+            .form-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+            .grid-full-width {
+                grid-column: 1 / -1;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- Hero Section -->
+        <header class="hero">
+            <h1>KalaGato App Valuation Calculator</h1>
+            <p>Instantly estimate your app's worth with our futuristic valuation tool. Built for founders, developers, and investors in 2025.</p>
+        </header>
+
+        <!-- Main Card Wrapper -->
+        <main class="main-card" id="main-card">
+            <!-- Form View -->
+            <form id="valuation-form">
+                <div class="input-group grid-full-width">
+                    <label for="app-link">App Store / Play Store Link</label>
+                    <div class="input-wrapper">
+                        <i class="fa-solid fa-link"></i>
+                        <input type="url" id="app-link" name="app-link" placeholder="https://..." required>
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div class="input-group grid-full-width">
+                        <label for="revenue">Approx. Annual Revenue (USD)</label>
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-coins"></i>
+                            <input type="number" id="revenue" name="revenue" placeholder="250000" min="0" required>
+                        </div>
+                    </div>
+                     <div class="input-group">
+                        <label for="marketing-cost">Annual Marketing Cost (USD)</label>
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-bullhorn"></i>
+                            <input type="number" id="marketing-cost" name="marketing-cost" placeholder="50000" min="0" required>
+                        </div>
+                    </div>
+                     <div class="input-group">
+                        <label for="server-cost">Annual Server Cost (USD)</label>
+                        <div class="input-wrapper">
+                             <i class="fa-solid fa-server"></i>
+                            <input type="number" id="server-cost" name="server-cost" placeholder="20000" min="0" required>
+                        </div>
+                    </div>
+                    <div class="input-group grid-full-width">
+                        <label for="profit">Approx. Annual Profit (USD)</label>
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-piggy-bank"></i>
+                            <input type="number" id="profit" name="profit" placeholder="180000" min="0" required>
+                        </div>
+                    </div>
+                     <hr style="grid-column: 1 / -1; border: none; border-top: 1px solid var(--border-color); margin: 0.5rem 0;">
+                     <div class="input-group">
+                        <label for="email">Your Email</label>
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-envelope"></i>
+                            <input type="email" id="email" name="email" placeholder="you@example.com" required>
+                        </div>
+                    </div>
+                     <div class="input-group">
+                        <label for="phone">Phone Number (Optional)</label>
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-phone"></i>
+                            <input type="tel" id="phone" name="phone" placeholder="+1 555 123 4567">
+                        </div>
+                    </div>
+                </div>
+                
+                <button type="submit" class="primary-button" id="submit-button">Get My Valuation</button>
+            </form>
+
+            <!-- Results View -->
+            <section id="results-section">
+                <div class="icon-success">
+                    <i class="fa-solid fa-circle-check"></i>
+                </div>
+                <h2>Thank You!</h2>
+                <p>Your estimated valuation has been sent to your email inbox. Please check your spam folder if you don't see it.</p>
+                <p style="font-size: 0.9rem; margin-top: 1.5rem; margin-bottom: 1.5rem;">To discuss your app further, feel free to schedule a call.</p>
+                <a href="https://calendly.com/ankit-yadav-kalagato/30min" target="_blank" class="cta-link">
+                    <i class="fa-solid fa-calendar-check"></i> Schedule a 30-Min Meeting
+                </a>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // --- SUPABASE CONFIGURATION ---
+        // 1. Replace with your actual Supabase URL and Anon Key
+      const supabaseUrl = 'https://yslhgydxayscvwnbuiex.supabase.co';
+        const supabaseKey = 'sb_publishable_rwMF96JOA9Qs6NZVZS_0Jg_M3m4vCLX';
+
+        let supabaseClient = null;
+
+        // Initialize the Supabase client
+        if (supabaseUrl && supabaseKey) {
+            try {
+                supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
+            } catch (e) {
+                console.error("Error creating Supabase client:", e.message);
+            }
+        } else {
+            console.warn('Supabase credentials are not set.');
+        }
+
+
+        // --- DOM Elements ---
+        const valuationForm = document.getElementById('valuation-form');
+        const mainCard = document.getElementById('main-card');
+        const submitButton = document.getElementById('submit-button');
+        
+        valuationForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+
+            if (!supabaseClient) {
+                alert('This form is not connected to a backend yet. Please configure Supabase credentials.');
+                return;
+            }
+
+            submitButton.disabled = true;
+            submitButton.textContent = 'Submitting...';
+
+            // --- Get form values ---
+            const formData = {
+                appLink: document.getElementById('app-link').value,
+                revenue: parseFloat(document.getElementById('revenue').value) || 0,
+                marketingCost: parseFloat(document.getElementById('marketing-cost').value) || 0,
+                serverCost: parseFloat(document.getElementById('server-cost').value) || 0,
+                profit: parseFloat(document.getElementById('profit').value) || 0,
+                email: document.getElementById('email').value,
+                phone: document.getElementById('phone').value,
+            };
+            
+            try {
+                // --- Invoke the Supabase Edge Function ---
+                const { data, error } = await supabaseClient.functions.invoke('send-valuation', {
+                    body: formData,
+                });
+
+                if (error) throw error;
+
+                // --- Switch to results view on success ---
+                mainCard.classList.add('results-visible');
+
+            } catch (error) {
+                console.error('Error invoking Supabase function:', error.message);
+                alert('There was an error submitting your request. Please try again.');
+                submitButton.disabled = false;
+                submitButton.textContent = 'Get My Valuation';
+            }
+        });
+    </script>
+
+</body>
+</html>
+
