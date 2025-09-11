@@ -184,11 +184,60 @@
             border-color: var(--primary-glow);
             box-shadow: 0 0 15px rgba(0, 170, 255, 0.3);
         }
-        
-        /* Input Grids */
-        .form-grid {
-            display: grid;
-            gap: 1.5rem;
+
+        /* Revenue Option Cards */
+        .revenue-options {
+          display: flex;
+          gap: 1rem;
+          flex-wrap: wrap;
+        }
+
+        .option-card {
+          flex: 1;
+          min-width: 150px;
+          background: rgba(255, 255, 255, 0.05);
+          border: 1px solid var(--border-color);
+          border-radius: 12px;
+          padding: 12px 16px;
+          text-align: center;
+          cursor: pointer;
+          font-size: 0.95rem;
+          font-weight: 500;
+          color: var(--text-primary);
+          transition: all 0.3s ease;
+          user-select: none;
+        }
+
+        .option-card:hover {
+          border-color: var(--primary-glow);
+          box-shadow: 0 0 15px rgba(0, 170, 255, 0.3);
+        }
+
+        .option-card input {
+          display: none; /* Hide the radio */
+        }
+
+        .option-card input:checked + span {
+          color: #fff;
+          font-weight: 600;
+        }
+
+        .option-card input:checked + span::before {
+          content: "✔ ";
+          color: var(--primary-glow);
+          font-weight: bold;
+        }
+
+        /* Light mode adjustments */
+        @media (prefers-color-scheme: light) {
+          .option-card {
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid #ccc;
+            color: #111;
+          }
+          .option-card input:checked + span {
+            color: #000;
+          }
         }
 
         /* Primary Button */
@@ -272,15 +321,15 @@
         <main class="main-card" id="main-card">
             <!-- Form View -->
             <form id="valuation-form">
-                <div class="input-group grid-full-width">
-                    <label for="app-link">App Store / Play Store Link</label>
-                    <div class="input-wrapper">
-                        <i class="fa-solid fa-link"></i>
-                        <input type="url" id="app-link" name="app-link" placeholder="https://..." required>
-                    </div>
-                </div>
-
                 <div class="form-grid">
+                    <div class="input-group grid-full-width">
+                        <label for="app-link">App Store / Play Store Link</label>
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-link"></i>
+                            <input type="url" id="app-link" name="app-link" placeholder="https://..." required>
+                        </div>
+                    </div>
+
                     <div class="input-group grid-full-width">
                         <label for="revenue">Approx. Annual Revenue (USD)</label>
                         <div class="input-wrapper">
@@ -310,6 +359,35 @@
                         </div>
                     </div>
                      <hr style="grid-column: 1 / -1; border: none; border-top: 1px solid var(--border-color); margin: 0.5rem 0;">
+                     
+                     <!-- Name moved here -->
+                     <div class="input-group">
+                        <label for="name">Your Name</label>
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-user"></i>
+                            <input type="text" id="name" name="name" placeholder="Aman Kumar" required>
+                        </div>
+                    </div>
+
+                    <!-- Revenue Type replaced with option-cards -->
+                    <div class="input-group">
+                        <label for="revenue-type">Revenue Type</label>
+                        <div class="revenue-options">
+                          <label class="option-card">
+                            <input type="radio" name="revenue-type" value="ad" required>
+                            <span><i class="fa-solid fa-bullseye"></i> Ad Revenue</span>
+                          </label>
+                          <label class="option-card">
+                            <input type="radio" name="revenue-type" value="subscription">
+                            <span><i class="fa-solid fa-repeat"></i> Subscription Revenue</span>
+                          </label>
+                          <label class="option-card">
+                            <input type="radio" name="revenue-type" value="others">
+                            <span><i class="fa-solid fa-ellipsis"></i> Others</span>
+                          </label>
+                        </div>
+                    </div>
+
                      <div class="input-group">
                         <label for="email">Your Email</label>
                         <div class="input-wrapper">
@@ -318,7 +396,7 @@
                         </div>
                     </div>
                      <div class="input-group">
-                        <label for="phone">Phone Number (Optional)</label>
+                        <label for="phone">Phone Number For Mobile</label>
                         <div class="input-wrapper">
                             <i class="fa-solid fa-phone"></i>
                             <input type="tel" id="phone" name="phone" placeholder="+1 555 123 4567">
@@ -380,6 +458,8 @@
 
             // --- Get form values ---
             const formData = {
+                name: document.getElementById('name').value,
+                revenueType: document.querySelector('input[name="revenue-type"]:checked')?.value || '',
                 appLink: document.getElementById('app-link').value,
                 revenue: parseFloat(document.getElementById('revenue').value) || 0,
                 marketingCost: parseFloat(document.getElementById('marketing-cost').value) || 0,

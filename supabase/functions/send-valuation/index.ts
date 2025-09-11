@@ -4,7 +4,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer";
 
-// --- Simple Mailer wrapper (unchanged behavior, just Deno-friendly import) ---
+// --- Simple Mailer wrapper (unchanged) ---
 class Mailer {
   private transporter: any;
 
@@ -12,7 +12,7 @@ class Mailer {
     this.transporter = nodemailer.createTransport({
       host: "smtp.gmail.com",
       port: 587,
-      secure: false, // true for 465, false for 587
+      secure: false,
       auth: { user, pass },
     });
   }
@@ -62,8 +62,10 @@ serve(async (req) => {
   }
 
   try {
-    // Parse body (same)
+    // Parse body
     const {
+      name,
+      revenueType,
       appLink,
       revenue,
       marketingCost,
@@ -72,42 +74,101 @@ serve(async (req) => {
       email,
       phone,
     } = await req.json();
-    console.log("Received data for email:", email);
+    console.log("Received data for email:", email, "from:", name);
 
-    // 1) Calculate valuation (same)
-    const profitMultiplier = 2.5;
-    const estimatedValuation = profit * profitMultiplier;
-    const formattedValuation = estimatedValuation.toLocaleString("en-US", {
-      style: "currency",
-      currency: "USD",
-      maximumFractionDigits: 0,
+    // --- 1) Calculate valuation with your new rules ---
+    const profitNum = Number(profit) || 0;
+    let valuationMin = 0;
+    let valuationMax = 0;
+    let estimatedValuation = 0;
+    let formattedValuation = "";
+
+    const rt = typeof revenueType === "string" ? revenueType.toLowerCase() : "";
+
+    if (profitNum <= 0 || profitNum < 1000) {
+      // Rule: profit negative or < 1000 → fixed $1000
+      valuationMin = 1000;
+      valuationMax = 1000;
+      estimatedValuation = 1000;
+      formattedValuation = "$1,000";
+    } else if (rt === "ad" || rt.includes("ad")) {
+      // Rule: Ad revenue → 1.0x – 1.7x
+      valuationMin = profitNum * 1.0;
+      valuationMax = profitNum * 1.7;
+      estimatedValuation = (valuationMin + valuationMax) / 2;
+      formattedValuation = `${valuationMin.toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 2,
+      })} to ${valuationMax.toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 2,
+      })}`;
+    } else if (
+      rt === "subscription" ||
+      rt.includes("sub") ||
+      rt === "others" ||
+      rt.includes("other")
+    ) {
+      // Rule: Subscription or Others → 1.5x – 2.3x
+      valuationMin = profitNum * 1.5;
+      valuationMax = profitNum * 2.3;
+      estimatedValuation = (valuationMin + valuationMax) / 2;
+      formattedValuation = `${valuationMin.toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 2,
+      })} to ${valuationMax.toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 2,
+      })}`;
+    } else {
+      // Fallback → 2.5x single multiplier (old logic kept)
+      const profitMultiplier = 2.5;
+      estimatedValuation = profitNum * profitMultiplier;
+      valuationMin = estimatedValuation;
+      valuationMax = estimatedValuation;
+      formattedValuation = estimatedValuation.toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 2,
+      });
+    }
+
+    console.log("Valuation computed:", {
+      valuationMin,
+      valuationMax,
+      estimatedValuation,
+      formattedValuation,
     });
 
-    // 2) Supabase Admin Client (same)
+    // --- 2) Supabase Admin Client (same) ---
     const supabaseAdmin = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
     );
-    console.log("Supabase client initialized.");
 
-    // 3) Save to DB (same)
-    const { error: dbError } = await supabaseAdmin.from("app_valuations").insert({
-      app_link: appLink,
-      annual_revenue: revenue,
-      marketing_cost: marketingCost,
-      server_cost: serverCost,
-      annual_profit: profit,
-      email: email,
-      phone: phone,
-      estimated_valuation: estimatedValuation,
-    });
+    // --- 3) Save to DB (same fields preserved) ---
+    const { error: dbError } = await supabaseAdmin
+      .from("app_valuations")
+      .insert({
+        app_link: appLink,
+        annual_revenue: revenue,
+        marketing_cost: marketingCost,
+        server_cost: serverCost,
+        annual_profit: profit,
+        email: email,
+        phone: phone,
+        estimated_valuation: estimatedValuation,
+      });
 
     if (dbError) {
       throw new Error(`Database error: ${dbError.message}`);
     }
-    console.log("Data successfully saved to database.");
 
-    // 4) Send email via nodemailer (Resend removed)
+    // --- 4) Send email ---
     const gmailUser = "dealflow@kalagato.ai";
     const gmailPass = Deno.env.get("GOOGLE_SMTP_APP_PASS") ?? "";
     if (!gmailPass) {
@@ -115,37 +176,73 @@ serve(async (req) => {
     }
 
     const mailer = new Mailer(gmailUser, gmailPass);
-    await mailer.sendMail({
-      from: `"Valuation Calculator" <${gmailUser}>`,
-      to: email,
-      subject: "Your App Valuation Estimate is Here!",
-      text: "Your App Valuation Estimate is Here!",
-      html: `
-        <h1>Your Estimated App Valuation</h1>
-        <p>Thank you for using our valuation tool. Based on the details you provided, your app's estimated valuation is:</p>
-        <h2 style="font-size: 36px; color: #007bff;">${formattedValuation}</h2>
-        <p>This valuation is based on a <strong>${profitMultiplier}x multiplier</strong> of your annual profit.</p>
-        <p>If you'd like to discuss this further or explore selling your app, please feel free to schedule a meeting with us:</p>
+
+    const safeName = name ? String(name) : "";
+
+    let emailValuationHtml = "";
+    if (valuationMin === valuationMax) {
+      emailValuationHtml = `<h2 style="font-size: 36px; color: #007bff;">${valuationMin.toLocaleString(
+        "en-US",
+        { style: "currency", currency: "USD", maximumFractionDigits: 2 }
+      )}</h2>`;
+    } else {
+      emailValuationHtml = `<h2 style="font-size: 28px; color: #007bff;">${formattedValuation}</h2>`;
+    }
+
+ await mailer.sendMail({
+  from: `"Valuation Calculator" <${gmailUser}>`,
+  to: email,
+  subject: "Your App Valuation Estimate is Here!",
+  text: `Your App Valuation Estimate is: ${formattedValuation}`,
+  html: `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; background: #ffffff; padding: 20px; border-radius: 8px; border: 1px solid #e5e5e5;">
+      
+      <p>Hi ${safeName || "there"},</p>
+
+      <p>
+        Thank you for using our valuation tool. Based on the details you provided, here is your app's estimated valuation:
+      </p>
+
+      <p style="color: #007bff; font-weight: bold; margin: 20px 0;">
+        ${emailValuationHtml}
+      </p>
+
+      <p>
+        This is a valuation range — the final value may vary depending on engagement and other factors.
+      </p>
+
+      <p>Set up a meeting with our team:</p>
+
+      <div style="margin: 20px 0;">
         <a href="https://calendly.com/ankit-yadav-kalagato/30min"
-           style="display: inline-block; padding: 12px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px;">
+           style="background-color: #007bff; padding: 12px 20px; color: #fff; text-decoration: none; border-radius: 5px;">
            Schedule a 30-Min Meeting
         </a>
-        <br><br>
-        <p>Best regards,</p>
-        <p>The Team at Kalagato</p>
-      `,
-    });
+      </div>
 
-    // 5) Return success (same)
+      <p>Best regards,<br>The Team at Kalagato</p>
+    </div>
+  `,
+});
+
+    // --- 5) Return success ---
     return new Response(
-      JSON.stringify({ message: "Successfully sent valuation and saved data." }),
-      { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 },
+      JSON.stringify({
+        message: "Successfully sent valuation and saved data.",
+      }),
+      {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 200,
+      },
     );
   } catch (error: any) {
     console.error("Caught an error:", error?.message || error);
-    return new Response(JSON.stringify({ error: String(error?.message || error) }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: 500,
-    });
+    return new Response(
+      JSON.stringify({ error: String(error?.message || error) }),
+      {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 500,
+      },
+    );
   }
 });
